@@ -4,7 +4,12 @@ import {
   Inject,
   Injectable,
 } from '@nestjs/common';
-import type { EnrollmentStatus, Prisma } from '../generated/prisma/client.js';
+import { FeesService } from '../fees/fees.service.js';
+import type {
+  EnrollmentStatus,
+  PaymentPlan,
+  Prisma,
+} from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import {
   REGISTRATION_NUMBER_GENERATOR,
@@ -17,6 +22,7 @@ export class EnrollmentsService {
     private readonly prisma: PrismaService,
     @Inject(REGISTRATION_NUMBER_GENERATOR)
     private readonly generator: RegistrationNumberGenerator,
+    private readonly fees: FeesService,
   ) {}
 
   /** Issues the next registration number for an open intake. Call inside the enrollment transaction. */
@@ -31,11 +37,15 @@ export class EnrollmentsService {
     return this.generator.next(tx, { course: batch.course, batch });
   }
 
-  /** Enrolls an existing student in an intake with a new registration number. */
+  /**
+   * Enrolls an existing student in an intake with a new registration number, on the chosen
+   * payment plan (pay in full when not given) if the intake has a fee.
+   */
   async enroll(
     tx: Prisma.TransactionClient,
     studentId: string,
     batchId: string,
+    plan?: PaymentPlan,
   ) {
     const existing = await tx.enrollment.findUnique({
       where: { studentId_batchId: { studentId, batchId } },
@@ -45,9 +55,11 @@ export class EnrollmentsService {
         'This student is already enrolled in this intake',
       );
     const registrationNo = await this.allocateNumber(tx, batchId);
-    return tx.enrollment.create({
+    const enrollment = await tx.enrollment.create({
       data: { studentId, batchId, registrationNo },
     });
+    await this.fees.startEnrollmentFee(tx, enrollment.id, plan);
+    return enrollment;
   }
 
   updateStatus(id: string, status: EnrollmentStatus) {

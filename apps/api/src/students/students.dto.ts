@@ -18,7 +18,7 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { ToUpperCase, Trim } from '../common/transforms.js';
-import { QualificationLevel } from '../generated/prisma/enums.js';
+import { PaymentPlan, QualificationLevel } from '../generated/prisma/enums.js';
 
 const PHONE = /^\+?[0-9 -]{9,15}$/;
 const PHONE_MESSAGE = 'must be a phone number, e.g. 0771234567';
@@ -138,6 +138,11 @@ export class StudentDetailsDto {
 export class RegisterStudentDto extends StudentDetailsDto {
   @IsUUID()
   batchId: string;
+
+  /** Pay in full or installments; pay in full when not given. Ignored if the intake has no fee. */
+  @IsOptional()
+  @IsEnum(PaymentPlan)
+  plan?: PaymentPlan;
 }
 
 export class UpdateStudentDto extends PartialType(StudentDetailsDto) {}
@@ -145,6 +150,10 @@ export class UpdateStudentDto extends PartialType(StudentDetailsDto) {}
 export class EnrollStudentDto {
   @IsUUID()
   batchId: string;
+
+  @IsOptional()
+  @IsEnum(PaymentPlan)
+  plan?: PaymentPlan;
 }
 
 export class ListStudentsQuery {

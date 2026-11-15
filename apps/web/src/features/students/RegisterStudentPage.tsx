@@ -26,6 +26,8 @@ import { FieldGroup } from '@/components/ui/field';
 import { Spinner } from '@/components/ui/spinner';
 import { useUploadPhotoMutation } from '@/features/accounts/accounts-api';
 import { IntakePicker } from '@/features/courses/IntakePicker';
+import { PlanPicker } from '@/features/fees/PlanPicker';
+import type { PaymentPlan } from '@/features/fees/types';
 import { errorMessage } from '@/services/api';
 import {
   emptyStudentForm,
@@ -67,6 +69,7 @@ export function RegisterStudentPage() {
   const [existing, setExisting] = useState<StudentSummary>();
   const [step, setStep] = useState<number>(-1); // -1 = find by NIC
   const [batchId, setBatchId] = useState('');
+  const [plan, setPlan] = useState<PaymentPlan>('FULL');
   const [batchError, setBatchError] = useState<string>();
   const [photo, setPhoto] = useState<File>();
   const [done, setDone] = useState<Done>();
@@ -98,6 +101,7 @@ export function RegisterStudentPage() {
     setExisting(undefined);
     setStep(-1);
     setBatchId('');
+    setPlan('FULL');
     setPhoto(undefined);
     setDone(undefined);
     setSubmitError(undefined);
@@ -139,7 +143,7 @@ export function RegisterStudentPage() {
     setSubmitting(true);
     setSubmitError(undefined);
     if (existing) {
-      const result = await enrollStudent({ id: existing.id, batchId });
+      const result = await enrollStudent({ id: existing.id, batchId, plan });
       setSubmitting(false);
       if (result.error) setSubmitError(errorMessage(result.error));
       else
@@ -158,6 +162,7 @@ export function RegisterStudentPage() {
     const result = await registerStudent({
       ...toPayload(studentSchema.parse(form.getValues())),
       batchId,
+      plan,
     });
     if (result.error) {
       setSubmitting(false);
@@ -261,11 +266,15 @@ export function RegisterStudentPage() {
                 value={batchId}
                 onChange={(v) => {
                   setBatchId(v);
+                  setPlan('FULL');
                   setBatchError(undefined);
                 }}
                 exclude={existing.enrollments.map((e) => e.batchId)}
                 error={batchError}
               />
+              {batchId && (
+                <PlanPicker batchId={batchId} value={plan} onChange={setPlan} />
+              )}
               <p className="text-sm text-muted-foreground">
                 They get a new registration number for this course and keep
                 signing in as {existing.username}.
@@ -338,15 +347,25 @@ export function RegisterStudentPage() {
               {current.key === 'contact' && <ContactFields form={form} />}
               {current.key === 'education' && <EducationFields form={form} />}
               {current.key === 'enrollment' && (
-                <IntakePicker
-                  id="batch"
-                  value={batchId}
-                  onChange={(v) => {
-                    setBatchId(v);
-                    setBatchError(undefined);
-                  }}
-                  error={batchError}
-                />
+                <>
+                  <IntakePicker
+                    id="batch"
+                    value={batchId}
+                    onChange={(v) => {
+                      setBatchId(v);
+                      setPlan('FULL');
+                      setBatchError(undefined);
+                    }}
+                    error={batchError}
+                  />
+                  {batchId && (
+                    <PlanPicker
+                      batchId={batchId}
+                      value={plan}
+                      onChange={setPlan}
+                    />
+                  )}
+                </>
               )}
               {submitError && (
                 <p role="alert" className="text-sm text-destructive">

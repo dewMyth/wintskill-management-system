@@ -4,6 +4,7 @@ import {
   Injectable,
 } from '@nestjs/common';
 import { withUniqueMessage } from '../common/prisma-errors.js';
+import { publicBatchFee } from '../fees/fees.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type {
   CreateCourseDto,
@@ -35,14 +36,15 @@ export class CoursesService {
         modules: { orderBy: { sortOrder: 'asc' } },
         batches: {
           orderBy: { startDate: 'desc' },
-          include: { _count: { select: { enrollments: true } } },
+          include: { fee: true, _count: { select: { enrollments: true } } },
         },
       },
     });
     return {
       ...course,
-      batches: course.batches.map(({ _count, ...batch }) => ({
+      batches: course.batches.map(({ _count, fee, ...batch }) => ({
         ...batch,
+        fee: publicBatchFee(fee),
         enrollmentCount: _count.enrollments,
       })),
     };

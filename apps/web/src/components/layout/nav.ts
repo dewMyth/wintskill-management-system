@@ -7,6 +7,7 @@ import {
   LayoutDashboardIcon,
   UserRoundIcon,
   UsersIcon,
+  WalletIcon,
   type LucideIcon,
 } from 'lucide-react';
 import type { Role } from '@/features/auth/types';
@@ -26,6 +27,7 @@ export const navItems: Record<Role, NavItem[]> = {
     { to: '/admin/students', label: 'Students', icon: UsersIcon },
     { to: '/admin/calendar', label: 'Calendar', icon: CalendarDaysIcon },
     { to: '/admin/attendance', label: 'Attendance', icon: ClipboardCheckIcon },
+    { to: '/admin/payments', label: 'Payments', icon: WalletIcon },
     { to: '/admin/materials', label: 'Materials', icon: LibraryIcon },
     { to: '/admin/courses', label: 'Courses', icon: BookOpenIcon },
     { to: '/admin/teachers', label: 'Teachers', icon: GraduationCapIcon },
@@ -50,6 +52,7 @@ export const navItems: Record<Role, NavItem[]> = {
     { to: '/student', label: 'Home', icon: LayoutDashboardIcon, end: true },
     { to: '/student/learn', label: 'Learn', icon: LibraryIcon },
     { to: '/student/calendar', label: 'Calendar', icon: CalendarDaysIcon },
+    { to: '/student/payments', label: 'Payments', icon: WalletIcon },
     { to: '/account', label: 'Account', icon: UserRoundIcon },
   ],
 };

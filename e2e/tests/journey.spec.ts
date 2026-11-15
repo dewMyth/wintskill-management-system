@@ -22,9 +22,10 @@ async function pick(page: Page, label: string, option: string | RegExp) {
 }
 
 /**
- * The plan's end-to-end journey: admin sets up a course, registers a student and schedules a
- * class; the teacher takes attendance and uploads a handout; the student signs in for the first
- * time, sees their attendance and opens the handout; a student of another course is refused.
+ * The plan's end-to-end journey: admin sets up a course with a fee, registers a student on
+ * installments, records their first payment and schedules a class; the teacher takes attendance
+ * and uploads a handout; the student signs in for the first time, sees their attendance and
+ * balance and opens the handout; a student of another course is refused.
  */
 test('from a new course to a student reading their handout', async ({
   page,
@@ -57,10 +58,16 @@ test('from a new course to a student reading their handout', async ({
     .click();
   await page.getByRole('tab', { name: /Intakes/ }).click();
   await page.getByRole('button', { name: 'Start new intake' }).first().click();
-  await page
-    .getByRole('dialog')
-    .getByRole('button', { name: 'Start intake' })
-    .click();
+  const intakeForm = page.getByRole('dialog');
+  await intakeForm.getByLabel('Pay in full (LKR)').fill('60,000');
+  await intakeForm.getByLabel('Students can also pay in installments').check();
+  await intakeForm.getByLabel('Installment total (LKR)').fill('70000');
+  await intakeForm.getByLabel('Down payment (LKR, optional)').fill('10000');
+  await intakeForm.getByLabel('Number of installments').fill('3');
+  await expect(intakeForm.getByTestId('fee-schedule-preview')).toContainText(
+    'Payment 3',
+  );
+  await intakeForm.getByRole('button', { name: 'Start intake' }).click();
   await expect(
     page.getByText(`${code}/${year}/01`, { exact: true }),
   ).toBeVisible();
@@ -81,6 +88,7 @@ test('from a new course to a student reading their handout', async ({
   await page.getByRole('button', { name: 'Next' }).click();
   await page.getByRole('button', { name: 'Next' }).click();
   await pick(page, 'Course intake', intake);
+  await page.getByRole('radio', { name: /Installments/ }).check();
   await page.getByRole('button', { name: 'Register student' }).click();
   const registrationNo = (await page
     .getByTestId('registration-no')
@@ -89,6 +97,28 @@ test('from a new course to a student reading their handout', async ({
     .getByTestId('temporary-password')
     .textContent())!;
   expect(registrationNo).toBe(`WINT/${code}/${year}/01/001`);
+
+  // Admin: the student pays the down payment at the front desk.
+  await openNav(page, 'Payments');
+  await page.getByLabel('Search students').fill(registrationNo);
+  await page
+    .getByText(`Journey Student ${code}`)
+    .filter({ visible: true })
+    .click();
+  await expect(page.getByRole('tab', { name: 'Payments' })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  const account = page.getByTestId(`fee-account-${registrationNo}`);
+  await account.getByRole('button', { name: 'Record payment' }).click();
+  const paymentForm = page.getByRole('dialog');
+  await expect(paymentForm.getByLabel('Amount received (LKR)')).toHaveValue(
+    '10000',
+  );
+  await paymentForm.getByRole('button', { name: 'Record payment' }).click();
+  await expect(page.getByText(/Payment recorded. Receipt RCPT-/)).toBeVisible();
+  await expect(account.getByText('LKR 60,000').first()).toBeVisible();
+  await expect(account.getByText('Down payment')).toBeVisible();
 
   // Admin: a class yesterday evening with Nimali.
   await openNav(page, 'Calendar');
@@ -146,6 +176,12 @@ test('from a new course to a student reading their handout', async ({
     student.getByRole('meter', { name: 'Attendance' }),
   ).toHaveAttribute('aria-valuenow', '0');
   await expect(student.getByText('Below 80%')).toBeVisible();
+  await openNav(student, 'Payments');
+  await expect(
+    student.getByRole('heading', { name: courseName }),
+  ).toBeVisible();
+  await expect(student.getByText('LKR 60,000').first()).toBeVisible();
+  await expect(student.getByText(/RCPT-/)).toBeVisible();
   await openNav(student, 'Learn');
   await student.getByRole('link', { name: /basics/ }).click();
   await expect(student.locator('canvas[data-page="1"]')).toBeVisible();

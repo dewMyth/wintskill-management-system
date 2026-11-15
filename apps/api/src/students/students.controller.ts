@@ -63,6 +63,6 @@ export class StudentsController {
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: EnrollStudentDto,
   ) {
-    return this.students.enroll(id, dto.batchId);
+    return this.students.enroll(id, dto.batchId, dto.plan);
   }
 }

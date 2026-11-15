@@ -57,6 +57,14 @@ const pages = {
     import('@/features/attendance/AttendancePage').then((m) => ({
       Component: m.AttendancePage,
     })),
+  payments: () =>
+    import('@/features/fees/PaymentsPage').then((m) => ({
+      Component: m.PaymentsPage,
+    })),
+  myPayments: () =>
+    import('@/features/fees/MyPaymentsPage').then((m) => ({
+      Component: m.MyPaymentsPage,
+    })),
   register: () =>
     import('@/features/attendance/AttendanceSheetPage').then((m) => ({
       Component: m.AttendanceSheetPage,
@@ -93,6 +101,7 @@ export const routes: RouteObject[] = [
                   { path: 'students/new', lazy: pages.registerStudent },
                   { path: 'students/:id', lazy: pages.student },
                   { path: 'students/:id/edit', lazy: pages.editStudent },
+                  { path: 'payments', lazy: pages.payments },
                   { path: 'teachers', lazy: pages.teachers },
                   { path: 'calendar', lazy: pages.calendar },
                   { path: 'materials', lazy: pages.lms },
@@ -120,6 +129,7 @@ export const routes: RouteObject[] = [
                   { index: true, lazy: pages.dashboard },
                   { path: 'calendar', lazy: pages.calendar },
                   { path: 'learn', lazy: pages.lms },
+                  { path: 'payments', lazy: pages.myPayments },
                   { path: 'view/:type/:id', lazy: pages.viewer },
                 ],
               },

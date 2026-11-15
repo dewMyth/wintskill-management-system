@@ -47,6 +47,25 @@ enum EventType {
   OTHER
 }
 
+enum PaymentPlan {
+  FULL
+  INSTALLMENTS
+}
+
+enum InstallmentFrequency {
+  WEEKLY
+  MONTHLY
+  QUARTERLY
+}
+
+enum PaymentMethod {
+  CASH
+  BANK_TRANSFER
+  CARD
+  CHEQUE
+  OTHER
+}
+
 enum MaterialKind {
   PDF
   VIDEO
@@ -72,6 +91,9 @@ model Profile {
   attendanceMarked Attendance[]
   materials        Material[]
   assignments      Assignment[]
+  feesUpdated      BatchFee[]
+  paymentsRecorded Payment[]      @relation("PaymentRecordedBy")
+  paymentsVoided   Payment[]      @relation("PaymentVoidedBy")
 }
 
 model Course {
@@ -116,6 +138,7 @@ model Batch {
 
   course      Course          @relation(fields: [courseId], references: [id])
   counter     BatchCounter?
+  fee         BatchFee?
   enrollments Enrollment[]
   sessions    ClassSession[]
   events      CalendarEvent[]
@@ -174,11 +197,91 @@ model Enrollment {
   status         EnrollmentStatus @default(ACTIVE)
   enrolledAt     DateTime         @default(now())
 
-  student    Student      @relation(fields: [studentId], references: [id])
-  batch      Batch        @relation(fields: [batchId], references: [id])
+  student    Student        @relation(fields: [studentId], references: [id])
+  batch      Batch          @relation(fields: [batchId], references: [id])
   attendance Attendance[]
+  fee        EnrollmentFee?
+  payments   Payment[]
 
   @@unique([studentId, batchId])
+}
+
+/// Course fee an intake offers. Amounts are in LKR.
+/// `installmentTotal` may be higher than `fullAmount`; installments are offered when `installmentsEnabled`.
+model BatchFee {
+  batchId             String                @id @db.Uuid
+  fullAmount          Decimal               @db.Decimal(12, 2)
+  installmentsEnabled Boolean               @default(false)
+  installmentTotal    Decimal?              @db.Decimal(12, 2)
+  downPayment         Decimal?              @db.Decimal(12, 2)
+  frequency           InstallmentFrequency?
+  installmentCount    Int?
+  /// First due date; null = the intake's start date.
+  firstDueDate        DateTime?             @db.Date
+  updatedById         String                @db.Uuid
+  updatedAt           DateTime              @updatedAt
+
+  batch     Batch   @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  updatedBy Profile @relation(fields: [updatedById], references: [id])
+}
+
+/// What one student agreed to pay for one enrollment, copied from the intake's fee.
+model EnrollmentFee {
+  enrollmentId     String                @id @db.Uuid
+  plan             PaymentPlan
+  totalAmount      Decimal               @db.Decimal(12, 2)
+  discount         Decimal               @default(0) @db.Decimal(12, 2)
+  discountReason   String?
+  downPayment      Decimal?              @db.Decimal(12, 2)
+  frequency        InstallmentFrequency?
+  installmentCount Int?
+  firstDueDate     DateTime              @db.Date
+  updatedAt        DateTime              @updatedAt
+
+  enrollment   Enrollment       @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
+  installments FeeInstallment[]
+}
+
+/// Due dates for an enrollment's fee. `seq` 0 is the down payment (or the single full payment).
+model FeeInstallment {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  enrollmentId String   @db.Uuid
+  seq          Int
+  dueDate      DateTime @db.Date
+  amount       Decimal  @db.Decimal(12, 2)
+
+  fee EnrollmentFee @relation(fields: [enrollmentId], references: [enrollmentId], onDelete: Cascade)
+
+  @@unique([enrollmentId, seq])
+}
+
+/// Money received. Never deleted: a wrong entry is voided and entered again.
+model Payment {
+  id           String        @id @default(uuid(7)) @db.Uuid
+  enrollmentId String        @db.Uuid
+  receiptNo    String        @unique
+  amount       Decimal       @db.Decimal(12, 2)
+  paidOn       DateTime      @db.Date
+  method       PaymentMethod
+  reference    String?
+  note         String?
+  recordedById String        @db.Uuid
+  createdAt    DateTime      @default(now())
+  voidedAt     DateTime?
+  voidedById   String?       @db.Uuid
+  voidReason   String?
+
+  enrollment Enrollment @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
+  recordedBy Profile    @relation("PaymentRecordedBy", fields: [recordedById], references: [id])
+  voidedBy   Profile?   @relation("PaymentVoidedBy", fields: [voidedById], references: [id])
+
+  @@index([enrollmentId, paidOn])
+}
+
+/// Last receipt number issued in a calendar year.
+model ReceiptCounter {
+  year    Int @id
+  lastSeq Int @default(0)
 }
 
 /// `seriesId` links classes created together with "repeat weekly" (null for a one-off class).

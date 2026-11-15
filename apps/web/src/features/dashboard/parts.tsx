@@ -14,14 +14,19 @@ export function StatTile({
   to,
 }: {
   label: string;
-  value: number;
+  value: number | string;
   to?: string;
 }) {
   const body = (
     <>
       <p className="text-sm text-muted-foreground">{label}</p>
-      <p className="mt-1 text-3xl font-semibold">
-        {value.toLocaleString('en-GB')}
+      <p
+        className={cn(
+          'mt-1 font-semibold tabular-nums',
+          typeof value === 'number' ? 'text-3xl' : 'text-xl sm:text-2xl',
+        )}
+      >
+        {typeof value === 'number' ? value.toLocaleString('en-GB') : value}
       </p>
     </>
   );

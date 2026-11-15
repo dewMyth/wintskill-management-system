@@ -15,6 +15,7 @@ import { validateEnv, type Env } from './config/env.js';
 import { CoursesModule } from './courses/courses.module.js';
 import { DashboardModule } from './dashboard/dashboard.module.js';
 import { EnrollmentsModule } from './enrollments/enrollments.module.js';
+import { FeesModule } from './fees/fees.module.js';
 import { HealthController } from './health/health.controller.js';
 import { LmsModule } from './lms/lms.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
@@ -43,6 +44,7 @@ import { TeachersModule } from './teachers/teachers.module.js';
     AttendanceModule,
     LmsModule,
     DashboardModule,
+    FeesModule,
   ],
   controllers: [HealthController],
   providers: [

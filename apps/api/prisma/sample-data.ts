@@ -14,6 +14,8 @@
  * start year (2026/01 …), so students get real registration numbers (WINT/HD/2026/01/001).
  * `remove` also deletes anything else in the sample intakes or made by the
  * sample staff, e.g. students you registered into a sample intake while testing.
+ * Sample intakes get course fees and their students plans and payments, recorded
+ * by the first admin account; they go with the intakes and enrollments on `remove`.
  */
 import 'dotenv/config';
 import { createClient } from '@supabase/supabase-js';
@@ -27,6 +29,7 @@ import {
   type Role,
 } from '../src/generated/prisma/client.js';
 import { createPrismaAdapter } from '../src/prisma/adapter.js';
+import { addEnrollmentFee, addPayment, type IntakeFee } from './fee-data.js';
 import { samplePdf } from './sample-pdf.js';
 
 const TAG = '[Sample]';
@@ -221,11 +224,11 @@ async function add() {
     startDate: new Date(date(-28)),
     status: 'ACTIVE',
   });
-  await batch(bd.id, 'Bridal Dressing intake', {
+  const bdPlanned = await batch(bd.id, 'Bridal Dressing intake', {
     startDate: new Date(date(35)),
     status: 'PLANNED',
   });
-  await batch(clvi.id, 'Cosmetology Level 6 intake', {
+  const clviPlanned = await batch(clvi.id, 'Cosmetology Level 6 intake', {
     startDate: new Date(date(63)),
     status: 'PLANNED',
   });
@@ -382,6 +385,113 @@ async function add() {
   for (let i = 0; i < 3; i++) {
     const s = await student(await nextRegNo(clvActive, 'CLV'));
     clvEnrollments.push(await enroll(s.id, clvActive, 'CLV'));
+  }
+
+  // Course fees on every sample intake (each way of paying appears once), then plans and
+  // payments: most students are up to date, every third is behind.
+  const admin = await prisma.profile.findFirst({
+    where: { role: 'ADMIN' },
+    orderBy: { createdAt: 'asc' },
+  });
+  if (!admin) console.warn('No admin account: sample intakes get no fees.');
+  else {
+    const fees: [{ id: string; startDate: Date }, IntakeFee][] = [
+      [hdDone, { fullAmount: 110000, installmentsEnabled: false }],
+      [
+        hdActive,
+        {
+          fullAmount: 120000,
+          installmentsEnabled: true,
+          installmentTotal: 135000,
+          downPayment: 15000,
+          frequency: 'MONTHLY',
+          installmentCount: 6,
+        },
+      ],
+      [
+        btActive,
+        {
+          fullAmount: 80000,
+          installmentsEnabled: true,
+          installmentTotal: 88000,
+          downPayment: 8000,
+          frequency: 'WEEKLY',
+          installmentCount: 8,
+        },
+      ],
+      [bbActive, { fullAmount: 60000, installmentsEnabled: false }],
+      [
+        clvActive,
+        {
+          fullAmount: 150000,
+          installmentsEnabled: true,
+          installmentTotal: 165000,
+          frequency: 'QUARTERLY',
+          installmentCount: 3,
+        },
+      ],
+      [bdPlanned, { fullAmount: 45000, installmentsEnabled: false }],
+      [
+        clviPlanned,
+        {
+          fullAmount: 180000,
+          installmentsEnabled: true,
+          downPayment: 30000,
+          frequency: 'MONTHLY',
+          installmentCount: 5,
+        },
+      ],
+    ];
+    await prisma.batchFee.createMany({
+      data: fees.map(([b, fee]) => ({
+        batchId: b.id,
+        ...fee,
+        updatedById: admin.id,
+      })),
+    });
+    const feeOf = new Map(fees.map(([b, fee]) => [b.id, { b, fee }]));
+    const today = new Date(Date.now() + 5.5 * 3600_000)
+      .toISOString()
+      .slice(0, 10);
+    const all = [
+      ...hdEnrollments,
+      ...btEnrollments,
+      ...doneEnrollments,
+      ...bbEnrollments,
+      ...clvEnrollments,
+    ];
+    for (const [i, e] of all.entries()) {
+      const { b, fee } = feeOf.get(e.batchId)!;
+      const plan =
+        fee.installmentsEnabled && i % 2 === 0 ? 'INSTALLMENTS' : 'FULL';
+      const schedule = await addEnrollmentFee(
+        prisma,
+        { id: e.id, batch: b },
+        fee,
+        plan,
+      );
+      const behind = i % 3 === 1 && e.status !== 'COMPLETED';
+      const due = schedule.filter((s) => s.dueDate <= today);
+      const payments =
+        plan === 'FULL'
+          ? [
+              {
+                ...schedule[0],
+                amount: behind ? schedule[0].amount / 2 : schedule[0].amount,
+              },
+            ]
+          : behind
+            ? due.slice(0, 1)
+            : due;
+      for (const p of payments)
+        await addPayment(prisma, {
+          enrollmentId: e.id,
+          amount: p.amount,
+          paidOn: p.dueDate <= today ? p.dueDate : today,
+          method: i % 4 === 0 ? 'BANK_TRANSFER' : 'CASH',
+          recordedById: admin.id,
+        });
+    }
   }
 
   // Timetable: three weeks back and two ahead. HD Mon + Wed mornings, BT Tue afternoons.

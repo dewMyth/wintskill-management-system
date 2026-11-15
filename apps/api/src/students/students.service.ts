@@ -6,7 +6,8 @@ import {
 } from '@nestjs/common';
 import { AccountsService } from '../accounts/accounts.service.js';
 import { EnrollmentsService } from '../enrollments/enrollments.service.js';
-import type { Prisma } from '../generated/prisma/client.js';
+import { FeesService } from '../fees/fees.service.js';
+import type { PaymentPlan, Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type {
   ListStudentsQuery,
@@ -62,6 +63,7 @@ export class StudentsService {
     private readonly prisma: PrismaService,
     private readonly enrollments: EnrollmentsService,
     private readonly accounts: AccountsService,
+    private readonly fees: FeesService,
   ) {}
 
   /**
@@ -112,7 +114,13 @@ export class StudentsService {
               },
               enrollments: { create: { batchId: dto.batchId, registrationNo } },
             },
+            include: { enrollments: { select: { id: true } } },
           });
+          await this.fees.startEnrollmentFee(
+            tx,
+            student.enrollments[0].id,
+            dto.plan,
+          );
           return {
             studentId: student.id,
             profileId: student.profileId,
@@ -130,10 +138,10 @@ export class StudentsService {
   }
 
   /** Adds another course: a new registration number, same login. */
-  async enroll(studentId: string, batchId: string) {
+  async enroll(studentId: string, batchId: string, plan?: PaymentPlan) {
     await this.prisma.student.findUniqueOrThrow({ where: { id: studentId } });
     const enrollment = await this.prisma.$transaction(
-      (tx) => this.enrollments.enroll(tx, studentId, batchId),
+      (tx) => this.enrollments.enroll(tx, studentId, batchId, plan),
       {
         maxWait: 15_000,
       },

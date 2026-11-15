@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import type { Prisma } from '../generated/prisma/client.js';
+import { FeesService } from '../fees/fees.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { EnrollmentsService } from './enrollments.service.js';
 import {
@@ -36,6 +37,10 @@ async function serviceWith(generator: RegistrationNumberGenerator) {
     providers: [
       EnrollmentsService,
       { provide: PrismaService, useValue: {} },
+      {
+        provide: FeesService,
+        useValue: { startEnrollmentFee: vi.fn(async () => undefined) },
+      },
       { provide: REGISTRATION_NUMBER_GENERATOR, useValue: generator },
     ],
   }).compile();

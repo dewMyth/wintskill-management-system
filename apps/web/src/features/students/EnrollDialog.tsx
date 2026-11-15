@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { toast } from 'sonner';
 import { FormDialog } from '@/components/FormDialog';
 import { IntakePicker } from '@/features/courses/IntakePicker';
+import { PlanPicker } from '@/features/fees/PlanPicker';
+import type { PaymentPlan } from '@/features/fees/types';
 import { errorMessage } from '@/services/api';
 import { useEnrollStudentMutation } from './students-api';
 import type { StudentDetail } from './types';
@@ -15,12 +17,14 @@ interface Props {
 /** Enrolls the student in another intake: new registration number, same login. */
 export function EnrollDialog({ open, onOpenChange, student }: Props) {
   const [batchId, setBatchId] = useState('');
+  const [plan, setPlan] = useState<PaymentPlan>('FULL');
   const [error, setError] = useState<string>();
   const [enroll, { isLoading }] = useEnrollStudentMutation();
 
   const close = (next: boolean) => {
     if (!next) {
       setBatchId('');
+      setPlan('FULL');
       setError(undefined);
     }
     onOpenChange(next);
@@ -32,7 +36,7 @@ export function EnrollDialog({ open, onOpenChange, student }: Props) {
       setError('Choose a course intake');
       return;
     }
-    const result = await enroll({ id: student.id, batchId });
+    const result = await enroll({ id: student.id, batchId, plan });
     if (result.error) {
       setError(errorMessage(result.error));
       return;
@@ -57,10 +61,14 @@ export function EnrollDialog({ open, onOpenChange, student }: Props) {
         value={batchId}
         onChange={(v) => {
           setBatchId(v);
+          setPlan('FULL');
           setError(undefined);
         }}
         exclude={student.enrollments.map((e) => e.batch.id)}
       />
+      {batchId && (
+        <PlanPicker batchId={batchId} value={plan} onChange={setPlan} />
+      )}
     </FormDialog>
   );
 }

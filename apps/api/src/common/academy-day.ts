@@ -10,3 +10,7 @@ export function academyDay(now = new Date()) {
     OFFSET_MS;
   return { start: new Date(start), end: new Date(start + DAY_MS) };
 }
+
+/** The academy's local date as "YYYY-MM-DD". */
+export const academyDate = (now = new Date()) =>
+  new Date(now.getTime() + OFFSET_MS).toISOString().slice(0, 10);

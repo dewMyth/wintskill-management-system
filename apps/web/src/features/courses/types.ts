@@ -1,3 +1,5 @@
+import type { BatchFee } from '@/features/fees/types';
+
 export type BatchStatus = 'PLANNED' | 'ACTIVE' | 'COMPLETED';
 
 export interface Course {
@@ -30,6 +32,7 @@ export interface Batch {
   startDate: string;
   endDate: string | null;
   status: BatchStatus;
+  fee: BatchFee | null;
   enrollmentCount: number;
 }
 

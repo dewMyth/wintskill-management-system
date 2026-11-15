@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { FeesModule } from '../fees/fees.module.js';
 import { EnrollmentsController } from './enrollments.controller.js';
 import { EnrollmentsService } from './enrollments.service.js';
 import {
@@ -7,6 +8,7 @@ import {
 } from './registration-number.generator.js';
 
 @Module({
+  imports: [FeesModule],
   controllers: [EnrollmentsController],
   providers: [
     EnrollmentsService,
