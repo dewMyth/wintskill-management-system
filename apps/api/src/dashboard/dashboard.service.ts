@@ -4,6 +4,7 @@ import { statsFromCounts } from '../attendance/attendance-stats.js';
 import { sessionInclude } from '../calendar/sessions.service.js';
 import { academyDay } from '../common/academy-day.js';
 import type { Env } from '../config/env.js';
+import { FeesService } from '../fees/fees.service.js';
 import type { AttendanceStatus, Profile } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 
@@ -32,6 +33,7 @@ export class DashboardService {
 
   constructor(
     private readonly prisma: PrismaService,
+    private readonly fees: FeesService,
     config: ConfigService<Env, true>,
   ) {
     this.threshold = config.get('LOW_ATTENDANCE_PERCENT', { infer: true });
@@ -50,6 +52,7 @@ export class DashboardService {
       unmarked,
       enrollments,
       grouped,
+      payments,
     ] = await Promise.all([
       this.prisma.student.count({
         where: { enrollments: { some: { status: 'ACTIVE' } } },
@@ -90,6 +93,7 @@ export class DashboardService {
         where: { enrollment: { status: 'ACTIVE' } },
         _count: { _all: true },
       }),
+      this.fees.overview(),
     ]);
 
     const perEnrollment = new Map<string, Counts>();
@@ -150,6 +154,11 @@ export class DashboardService {
       today: todaysClasses.map(markSummary),
       unmarkedRecently: unmarked,
       lowAttendance,
+      fees: {
+        outstanding: payments.totals.outstanding,
+        overdue: payments.totals.overdue,
+        overdueStudents: payments.counts.OVERDUE,
+      },
     };
   }
 

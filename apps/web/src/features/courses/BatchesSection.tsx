@@ -10,7 +10,8 @@ import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { EmptyState } from '@/components/EmptyState';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
-import { formatDate } from '@/lib/format';
+import { installmentsPhrase } from '@/features/fees/types';
+import { formatDate, formatLKR } from '@/lib/format';
 import { errorMessage } from '@/services/api';
 import { BatchFormDialog } from './BatchFormDialog';
 import { useDeleteBatchMutation } from './courses-api';
@@ -80,6 +81,37 @@ export function BatchesSection({ course }: { course: CourseDetail }) {
                       students
                     </span>
                   </div>
+                  <p className="text-sm" data-testid="batch-fee">
+                    {batch.fee ? (
+                      <>
+                        <span className="font-medium">
+                          {formatLKR(batch.fee.fullAmount)}
+                        </span>
+                        {batch.fee.installmentsEnabled &&
+                          batch.fee.frequency &&
+                          batch.fee.installmentCount && (
+                            <span className="text-muted-foreground">
+                              {' '}
+                              · or{' '}
+                              {formatLKR(
+                                batch.fee.installmentTotal ??
+                                  batch.fee.fullAmount,
+                              )}{' '}
+                              in{' '}
+                              {batch.fee.downPayment ? `a down payment + ` : ''}
+                              {installmentsPhrase(
+                                batch.fee.installmentCount,
+                                batch.fee.frequency,
+                              )}
+                            </span>
+                          )}
+                      </>
+                    ) : (
+                      <span className="text-muted-foreground">
+                        Course fee not set
+                      </span>
+                    )}
+                  </p>
                   <div className="flex gap-2">
                     <Button
                       variant="outline"

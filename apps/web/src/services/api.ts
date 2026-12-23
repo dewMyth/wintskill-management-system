@@ -50,6 +50,7 @@ export const api = createApi({
     'Calendar',
     'Attendance',
     'Lms',
+    'Fees',
   ],
   endpoints: () => ({}),
 });

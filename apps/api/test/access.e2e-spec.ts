@@ -15,6 +15,7 @@ type Method = 'get' | 'post' | 'patch' | 'put' | 'delete';
 const A: Role[] = ['ADMIN'];
 const AT: Role[] = ['ADMIN', 'TEACHER'];
 const ALL: Role[] = ['ADMIN', 'TEACHER', 'STUDENT'];
+const S: Role[] = ['STUDENT'];
 const id = randomUUID();
 const window = 'from=2031-01-01T00:00:00Z&to=2031-01-08T00:00:00Z';
 
@@ -75,6 +76,13 @@ const matrix: [Method, string, Role[]][] = [
   ['patch', `/events/${id}`, A],
   ['delete', `/events/${id}`, A],
   ['get', `/attendance/batches/${id}/csv`, A],
+  ['put', `/batches/${id}/fee`, A],
+  ['get', `/enrollments/${id}/fee`, A],
+  ['put', `/enrollments/${id}/fee`, A],
+  ['post', `/enrollments/${id}/payments`, A],
+  ['post', `/payments/${id}/void`, A],
+  ['get', '/payments', A],
+  ['get', '/me/payments', S],
 ];
 
 let app: NestExpressApplication;

@@ -2,11 +2,13 @@
  * Local development seed. Wipes app data and seed users, then creates:
  * admin + teacher, the academy's real courses (courses.ts) with intakes for
  * Hair Dressing and Beautician, and 30 Hair Dressing students (the first one
- * also enrolled in Beautician). Every password is SEED_PASSWORD.
+ * also enrolled in Beautician), with course fees and a mix of payments.
+ * Every password is SEED_PASSWORD.
  */
 import './local-only.js';
 import { createClient } from '@supabase/supabase-js';
 import { internalEmail } from '../src/auth/internal-email.js';
+import { buildSchedule, fromCents, toCents } from '../src/fees/fee-schedule.js';
 import {
   PrismaClient,
   type Prisma,
@@ -14,6 +16,7 @@ import {
 } from '../src/generated/prisma/client.js';
 import { createPrismaAdapter } from '../src/prisma/adapter.js';
 import { courses, type CourseData } from './courses.js';
+import { addEnrollmentFee, addPayment, type IntakeFee } from './fee-data.js';
 import { samplePdf } from './sample-pdf.js';
 
 if (process.env.NODE_ENV === 'production')
@@ -55,6 +58,10 @@ async function resetData() {
     prisma.calendarEvent.deleteMany(),
     prisma.material.deleteMany(),
     prisma.assignment.deleteMany(),
+    prisma.payment.deleteMany(),
+    prisma.enrollmentFee.deleteMany(),
+    prisma.batchFee.deleteMany(),
+    prisma.receiptCounter.deleteMany(),
     prisma.enrollment.deleteMany(),
     prisma.qualification.deleteMany(),
     prisma.student.deleteMany(),
@@ -161,7 +168,12 @@ async function enroll(
 
 await resetData();
 
-await createAccount('admin', 'ADMIN', 'Academy Admin', '0784400700');
+const admin = await createAccount(
+  'admin',
+  'ADMIN',
+  'Academy Admin',
+  '0784400700',
+);
 const teacher = await createAccount(
   'teacher',
   'TEACHER',
@@ -377,6 +389,70 @@ await prisma.calendarEvent.createMany({
     },
   ],
 });
+
+// Course fees. HD: LKR 120,000, or 135,000 as 15,000 down + 6 monthly payments of 20,000.
+// BT: LKR 80,000, paid in full.
+const hdFee: IntakeFee = {
+  fullAmount: 120000,
+  installmentsEnabled: true,
+  installmentTotal: 135000,
+  downPayment: 15000,
+  frequency: 'MONTHLY',
+  installmentCount: 6,
+};
+const btFee: IntakeFee = { fullAmount: 80000, installmentsEnabled: false };
+await prisma.batchFee.createMany({
+  data: [
+    { batchId: hdBatch.id, ...hdFee, updatedById: admin.id },
+    { batchId: btBatch.id, ...btFee, updatedById: admin.id },
+  ],
+});
+/** Gives an enrollment its plan and payments (amount, "YYYY-MM-DD"). */
+async function seedFee(
+  registrationNo: string,
+  plan: 'FULL' | 'INSTALLMENTS',
+  payments: [number, string][],
+) {
+  const enrollment = await prisma.enrollment.findUniqueOrThrow({
+    where: { registrationNo },
+    include: { batch: true },
+  });
+  const fee = enrollment.batchId === hdBatch.id ? hdFee : btFee;
+  await addEnrollmentFee(prisma, enrollment, fee, plan);
+  for (const [amount, paidOn] of payments)
+    await addPayment(prisma, {
+      enrollmentId: enrollment.id,
+      amount,
+      paidOn,
+      recordedById: admin.id,
+    });
+}
+// Kavindi: installments, up to date to November. Tharushi: behind. Dilini: paid in full.
+await seedFee('WINT/HD/2026/01/001', 'INSTALLMENTS', [
+  [15000, '2026-09-01'],
+  [20000, '2026-10-01'],
+  [20000, '2026-11-01'],
+]);
+await seedFee('WINT/HD/2026/01/002', 'INSTALLMENTS', [[15000, '2026-09-02']]);
+await seedFee('WINT/HD/2026/01/003', 'FULL', [[120000, '2026-08-28']]);
+await seedFee('WINT/BT/2026/01/001', 'FULL', [[30000, '2026-10-01']]);
+// The other 27: every third paid in full, the rest on installments, some behind.
+for (let n = 4; n <= 30; n++) {
+  const registrationNo = `WINT/HD/2026/01/${String(n).padStart(3, '0')}`;
+  if (n % 3 === 0)
+    await seedFee(registrationNo, 'FULL', [[120000, '2026-09-01']]);
+  else
+    await seedFee(
+      registrationNo,
+      'INSTALLMENTS',
+      n % 3 === 1
+        ? [
+            [15000, '2026-09-01'],
+            [20000, '2026-10-01'],
+          ]
+        : [[15000, '2026-09-01']],
+    );
+}
 
 await prisma.$disconnect();
 console.log(

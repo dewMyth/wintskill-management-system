@@ -73,6 +73,8 @@ VITE_API_URL=/api/v1     # same in dev (Vite proxy) and production
 | View materials & assignments | ✅ all | ✅ all | enrolled courses, view-only |
 | View calendar | ✅ all | own sessions | own batches |
 | View own profile & attendance | – | ✅ | ✅ |
+| Set course fees, record and void payments | ✅ | – | – |
+| View own fees and payments | – | – | ✅ |
 
 Enforced server-side on every endpoint (`@Roles()` + ownership checks in services). The UI only hides what the API already forbids.
 
@@ -343,7 +345,27 @@ No website can fully prevent screenshots: the OS, a second phone camera or devto
 - [ ] Playwright smoke spec (login + dashboard) passes against the deployed URL — health, deep links and sign-in reaching Supabase pass (`pnpm --filter e2e smoke`); the signed-in dashboard check runs once `SMOKE_USERNAME`/`SMOKE_PASSWORD` are given
 - [x] No secrets in the image or the repo
 
+### Phase 11 — Course fees & payments
+Monitoring only: no online payments. The admin records money received; the app shows what each student still owes.
+- **Intake fee** (`BatchFee`, one per intake), required when starting an intake in the UI and editable any time: full price, and optionally installments (total, which may be higher than the full price; optional down payment; weekly, monthly or every 3 months; number of installments; first due date, default the start date)
+- **Plan per student** (`EnrollmentFee`): at enrolment (registration wizard, "Add course") the student picks pay in full or installments; the admin can change the plan or give a discount (with a reason) later. The agreed amounts are copied from the intake, so fee edits reach enrolled students only when the admin says so
+- **Schedule** (`FeeInstallment`): the down payment is due on the first due date; the rest is split equally in whole rupees (the last one takes the rounding) and spaced 7 days, 1 month or 3 months apart (Jan 31 → Feb 28 → Mar 31)
+- **Payments** (`Payment`): amount, date, method, reference, note and a receipt number (`RCPT-2026-000001`, counted per year). Never deleted: a wrong entry is voided with a reason and entered again
+- **Balances are calculated, never stored**: due = total − discount, paid = sum of payments not voided, remaining = due − paid. Payments cover the oldest installment first, which gives each one Paid / Partly paid / Due / Overdue. Overpayment is allowed (shown as a credit, the form warns)
+- Editing an intake's fee asks "new enrolments only" or "also update N enrolled students" (their discount and payments are kept)
+- Screens: fee section in the intake form with a schedule preview; plan choice when enrolling; a Payments tab on the student page; an admin Payments page (filter by intake and status, totals expected / collected / outstanding); dashboard tiles; a read-only "Payments" page for students
+- API: `PUT /batches/:id/fee`, `GET|PUT /enrollments/:id/fee`, `POST /enrollments/:id/payments`, `POST /payments/:id/void`, `GET /payments`, `GET /me/payments`. Admin only, except students reading their own
+
+**Success criteria**
+- [x] Schedule building and payment allocation unit tested (rounding, month ends, down payment, overpayment, overdue)
+- [x] Set fee → enrol with installments → record payment → balance and installment statuses update → void → balance restored (API test)
+- [x] Fee edit with "new enrolments only" leaves enrolled students unchanged; "also update" reprices them and keeps discounts and payments (API test)
+- [x] Receipt numbers are unique under parallel payments (API test)
+- [x] A student sees only their own payments; teachers and students get 403 on admin fee endpoints (tested)
+- [x] Admin flow works in Playwright on mobile and desktop: start intake with fee → register student with a plan → record payment
+- [x] All earlier phase checkboxes still pass
+
 ---
 
 ## 7. Out of scope (for now)
-Online assignment submission and grading, payments and fees, notifications (SMS or email), self-service "forgot password" (admins reset passwords instead), and certificates. The data model and module layout leave room to add these later.
+Online assignment submission and grading, online payments (fees are recorded by the admin, see Phase 11), notifications (SMS or email), self-service "forgot password" (admins reset passwords instead), and certificates. The data model and module layout leave room to add these later.

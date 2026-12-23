@@ -1,3 +1,4 @@
+import type { PaymentPlan } from '@/features/fees/types';
 import { api } from '@/services/api';
 import type {
   EnrollmentStatus,
@@ -32,7 +33,7 @@ export const studentsApi = api.injectEndpoints({
     }),
     registerStudent: build.mutation<
       Registration,
-      StudentPayload & { batchId: string }
+      StudentPayload & { batchId: string; plan?: PaymentPlan }
     >({
       query: (body) => ({ url: 'students', method: 'POST', body }),
       invalidatesTags: [listTag, { type: 'Course', id: 'LIST' }],
@@ -54,12 +55,12 @@ export const studentsApi = api.injectEndpoints({
     }),
     enrollStudent: build.mutation<
       { enrollmentId: string; registrationNo: string },
-      { id: string; batchId: string }
+      { id: string; batchId: string; plan?: PaymentPlan }
     >({
-      query: ({ id, batchId }) => ({
+      query: ({ id, ...body }) => ({
         url: `students/${id}/enrollments`,
         method: 'POST',
-        body: { batchId },
+        body,
       }),
       invalidatesTags: (_r, _e, { id }) => [listTag, studentTag(id)],
     }),

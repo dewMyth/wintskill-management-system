@@ -32,6 +32,7 @@ export interface AdminDashboard {
     batch: string;
     percentage: number;
   }[];
+  fees: { outstanding: number; overdue: number; overdueStudents: number };
 }
 
 export interface TeacherDashboard {

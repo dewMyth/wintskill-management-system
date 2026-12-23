@@ -4,6 +4,8 @@ import {
   Injectable,
 } from '@nestjs/common';
 import { Prisma } from '../generated/prisma/client.js';
+import { batchFeeData, publicBatchFee } from '../fees/fees.service.js';
+import type { Profile } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { nextBatchCode } from './batch-code.js';
 import type { CreateBatchDto, UpdateBatchDto } from './courses.dto.js';
@@ -20,15 +22,17 @@ function assertDateOrder(start: Date, end: Date | null | undefined) {
 export class BatchesService {
   constructor(private readonly prisma: PrismaService) {}
 
-  findAll() {
-    return this.prisma.batch.findMany({
+  async findAll() {
+    const batches = await this.prisma.batch.findMany({
       orderBy: [{ course: { code: 'asc' } }, { startDate: 'desc' }],
       include: {
         course: {
           select: { id: true, code: true, name: true, isActive: true },
         },
+        fee: true,
       },
     });
+    return batches.map((b) => ({ ...b, fee: publicBatchFee(b.fee) }));
   }
 
   /**
@@ -36,7 +40,8 @@ export class BatchesService {
    * If a parallel request takes the same code first, the unique constraint rejects this one
    * and it tries the next number. Its counter issues the registration numbers.
    */
-  async create(courseId: string, dto: CreateBatchDto) {
+  async create(courseId: string, dto: CreateBatchDto, user: Profile) {
+    const fee = dto.fee && { ...batchFeeData(dto.fee), updatedById: user.id };
     const course = await this.prisma.course.findUniqueOrThrow({
       where: { id: courseId },
     });
@@ -66,6 +71,7 @@ export class BatchesService {
             startDate,
             endDate,
             counter: { create: {} },
+            ...(fee && { fee: { create: fee } }),
           },
         });
       } catch (e) {

@@ -8,10 +8,12 @@ import type {
   CourseListItem,
   CourseModule,
 } from './types';
+import type { BatchFee } from '@/features/fees/types';
 
 type CourseInput = { name: string; description?: string };
 type ModuleInput = { code: string; title: string; hours: number | null };
 type BatchInput = { name?: string; startDate: string; endDate?: string | null };
+type NewBatchInput = BatchInput & { fee: BatchFee };
 
 const listTag = { type: 'Course' as const, id: 'LIST' };
 const batchesTag = { type: 'Batch' as const, id: 'LIST' };
@@ -89,7 +91,7 @@ export const coursesApi = api.injectEndpoints({
       invalidatesTags: (_r, _e, { courseId }) => [courseTag(courseId)],
     }),
 
-    createBatch: build.mutation<Batch, { courseId: string } & BatchInput>({
+    createBatch: build.mutation<Batch, { courseId: string } & NewBatchInput>({
       query: ({ courseId, ...body }) => ({
         url: `courses/${courseId}/batches`,
         method: 'POST',

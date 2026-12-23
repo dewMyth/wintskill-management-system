@@ -7,6 +7,7 @@ import {
 import { Link } from 'react-router';
 import { ListSkeleton, LoadError } from '@/components/LoadState';
 import { Button } from '@/components/ui/button';
+import { formatLKR } from '@/lib/format';
 import { useGetAdminDashboardQuery } from './dashboard-api';
 import {
   Empty,
@@ -26,7 +27,7 @@ export function AdminDashboard() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
         <StatTile
           label="Active students"
           value={data.counts.activeStudents}
@@ -46,6 +47,16 @@ export function AdminDashboard() {
           label="Courses"
           value={data.counts.courses}
           to="/admin/courses"
+        />
+        <StatTile
+          label="Fees still to collect"
+          value={formatLKR(data.fees.outstanding)}
+          to="/admin/payments"
+        />
+        <StatTile
+          label="Students with overdue fees"
+          value={data.fees.overdueStudents}
+          to="/admin/payments?status=OVERDUE"
         />
       </div>
 

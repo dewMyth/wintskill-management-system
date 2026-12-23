@@ -10,7 +10,8 @@ import {
   Post,
   Put,
 } from '@nestjs/common';
-import { Roles } from '../auth/decorators.js';
+import { CurrentUser, Roles } from '../auth/decorators.js';
+import type { Profile } from '../generated/prisma/client.js';
 import { BatchesService } from './batches.service.js';
 import {
   CreateBatchDto,
@@ -99,8 +100,12 @@ export class CoursesController {
   }
 
   @Post('courses/:id/batches')
-  createBatch(@Param('id', id) courseId: string, @Body() dto: CreateBatchDto) {
-    return this.batches.create(courseId, dto);
+  createBatch(
+    @Param('id', id) courseId: string,
+    @Body() dto: CreateBatchDto,
+    @CurrentUser() user: Profile,
+  ) {
+    return this.batches.create(courseId, dto, user);
   }
 
   @Patch('batches/:id')

@@ -2,7 +2,6 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useEffect } from 'react';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 import { toast } from 'sonner';
-import { z } from 'zod';
 import { FormDialog } from '@/components/FormDialog';
 import { TextField } from '@/components/TextField';
 import { Field, FieldLabel } from '@/components/ui/field';
@@ -13,9 +12,18 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { FeeFields } from '@/features/fees/FeeFields';
+import { useSetBatchFeeMutation } from '@/features/fees/fees-api';
 import { todayInput, toDateInput } from '@/lib/format';
 import { errorMessage } from '@/services/api';
 import { nextBatchCode } from './batch-code';
+import {
+  batchSchema,
+  feeChanged,
+  feeFormDefaults,
+  feePayload,
+  type BatchFormValues,
+} from './batch-form';
 import { useCreateBatchMutation, useUpdateBatchMutation } from './courses-api';
 import {
   batchStatusLabels,
@@ -23,19 +31,6 @@ import {
   type BatchStatus,
   type CourseDetail,
 } from './types';
-
-const schema = z
-  .object({
-    name: z.string().trim().max(120),
-    startDate: z.string().min(1, 'Choose the start date'),
-    endDate: z.string(),
-    status: z.enum(['PLANNED', 'ACTIVE', 'COMPLETED']),
-  })
-  .refine((v) => !v.endDate || v.endDate >= v.startDate, {
-    path: ['endDate'],
-    message: 'Must be on or after the start date',
-  });
-type FormValues = z.infer<typeof schema>;
 
 interface Props {
   open: boolean;
@@ -48,9 +43,13 @@ interface Props {
 export function BatchFormDialog({ open, onOpenChange, course, batch }: Props) {
   const [createBatch] = useCreateBatchMutation();
   const [updateBatch] = useUpdateBatchMutation();
-  const form = useForm<FormValues>({ resolver: zodResolver(schema) });
+  const [setBatchFee] = useSetBatchFeeMutation();
+  const form = useForm<BatchFormValues>({ resolver: zodResolver(batchSchema) });
   const { errors, isSubmitting } = form.formState;
   const startDate = useWatch({ control: form.control, name: 'startDate' });
+  const feeValues = useWatch({ control: form.control, name: 'fee' });
+  const changed =
+    !!batch && !!feeValues && feeChanged(batch.fee, safeFee(feeValues));
   // A new intake's code comes from its start year; the API assigns the same one.
   const code =
     batch?.code ??
@@ -68,32 +67,69 @@ export function BatchFormDialog({ open, onOpenChange, course, batch }: Props) {
       startDate: batch ? toDateInput(batch.startDate) : todayInput(),
       endDate: toDateInput(batch?.endDate ?? null),
       status: batch?.status ?? 'PLANNED',
+      feeRequired: !batch || !!batch.fee,
+      fee: feeFormDefaults(batch?.fee ?? null),
+      applyTo: 'new',
     });
   }, [open, batch, form]);
 
-  const onSubmit = async ({ name, startDate, endDate, status }: FormValues) => {
-    const result = batch
-      ? await updateBatch({
-          courseId: course.id,
-          id: batch.id,
-          name: name || undefined,
-          startDate,
-          endDate: endDate || null,
-          status,
-        })
-      : await createBatch({
-          courseId: course.id,
-          name: name || undefined,
-          startDate,
-          endDate: endDate || null,
-        });
+  const onSubmit = async (values: BatchFormValues) => {
+    const { name, startDate, endDate, status, applyTo } = values;
+    const fee = feePayload(values.fee);
+    if (!batch) {
+      const result = await createBatch({
+        courseId: course.id,
+        name: name || undefined,
+        startDate,
+        endDate: endDate || null,
+        fee: fee!,
+      });
+      if (result.error) {
+        form.setError('root', { message: errorMessage(result.error) });
+        return;
+      }
+      toast.success(`Intake ${result.data.code} started`);
+      onOpenChange(false);
+      return;
+    }
+    const result = await updateBatch({
+      courseId: course.id,
+      id: batch.id,
+      name: name || undefined,
+      startDate,
+      endDate: endDate || null,
+      status,
+    });
     if (result.error) {
       form.setError('root', { message: errorMessage(result.error) });
       return;
     }
-    toast.success(
-      batch ? 'Intake updated' : `Intake ${result.data.code} started`,
-    );
+    if (fee && feeChanged(batch.fee, fee)) {
+      const applyToEnrolled = applyTo === 'all' && batch.enrollmentCount > 0;
+      const saved = await setBatchFee({
+        batchId: batch.id,
+        courseId: course.id,
+        applyToEnrolled,
+        ...fee,
+      });
+      if (saved.error) {
+        form.setError('root', {
+          message: `Intake saved, but not the fee: ${errorMessage(saved.error)}`,
+        });
+        return;
+      }
+      const { updated, skipped } = saved.data;
+      toast.success(
+        applyToEnrolled
+          ? `Intake updated. New fee applied to ${updated} student${updated === 1 ? '' : 's'}` +
+              (skipped
+                ? `; ${skipped} on installments kept their plan (choose a new one on their Payments tab)`
+                : '')
+          : 'Intake updated',
+      );
+    } else {
+      toast.success('Intake updated');
+    }
     onOpenChange(false);
   };
 
@@ -157,6 +193,11 @@ export function BatchFormDialog({ open, onOpenChange, course, batch }: Props) {
           {...form.register('endDate')}
         />
       </div>
+      <FeeFields
+        form={form}
+        enrolled={batch?.enrollmentCount ?? 0}
+        feeChanged={changed}
+      />
       {batch && (
         <Field>
           <FieldLabel htmlFor="batch-status">Status</FieldLabel>
@@ -185,4 +226,10 @@ export function BatchFormDialog({ open, onOpenChange, course, batch }: Props) {
       )}
     </FormDialog>
   );
+}
+
+/** The fee typed so far, or null while the price is blank or not a number. */
+function safeFee(fee: BatchFormValues['fee']) {
+  const parsed = feePayload(fee);
+  return parsed && !Number.isNaN(parsed.fullAmount) ? parsed : null;
 }

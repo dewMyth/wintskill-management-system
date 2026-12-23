@@ -71,9 +71,13 @@ test('admin sets up a course with modules and an intake', async ({ page }) => {
   await expect(preview).toContainText(`Intake code ${year + 1}/01`);
   await dialog.getByLabel('Start date').fill(`${year}-12-01`);
   await dialog.getByRole('button', { name: 'Start intake' }).click();
+  await expect(dialog.getByText('Enter the course fee')).toBeVisible();
+  await dialog.getByLabel('Pay in full (LKR)').fill('45000');
+  await dialog.getByRole('button', { name: 'Start intake' }).click();
   await expect(
     page.getByText(`${code}/${year}/01`, { exact: true }),
   ).toBeVisible();
+  await expect(page.getByTestId('batch-fee')).toHaveText('LKR 45,000');
   await expect(page.getByText('Planned')).toBeVisible();
 
   await page.getByRole('button', { name: 'Edit' }).last().click();

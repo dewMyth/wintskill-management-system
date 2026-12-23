@@ -14,8 +14,11 @@ import {
   Max,
   MaxLength,
   Min,
+  ValidateNested,
 } from 'class-validator';
+import { Type } from 'class-transformer';
 import { ToUpperCase, Trim } from '../common/transforms.js';
+import { BatchFeeDto } from '../fees/fees.dto.js';
 import { BatchStatus } from '../generated/prisma/enums.js';
 
 export class CreateCourseDto {
@@ -91,10 +94,19 @@ export class CreateBatchDto {
   @IsOptional()
   @IsISO8601(DATE)
   endDate?: string | null;
+
+  /** The course fee. The intake form requires it; scripts may add it later. */
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => BatchFeeDto)
+  fee?: BatchFeeDto;
 }
 
 /** The code is fixed once created, even if the start date moves: registration numbers are built from it. */
-export class UpdateBatchDto extends PartialType(CreateBatchDto) {
+/** The fee is changed with PUT /batches/:id/fee. */
+export class UpdateBatchDto extends PartialType(
+  OmitType(CreateBatchDto, ['fee']),
+) {
   @IsOptional()
   @IsEnum(BatchStatus)
   status?: BatchStatus;
